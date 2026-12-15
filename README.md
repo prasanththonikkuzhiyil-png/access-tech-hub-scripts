@@ -1,1 +1,2 @@
-# access-tech-hub-scripts
+Scripts for Access Tech Screen Reader.
+Maintained by Access tech hub.
