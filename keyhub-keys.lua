@@ -11,3 +11,4 @@ local manifest = {
 }
 
 sf.keys.passAll()
+-- SandFly signature: MEQCICRpbqD9KgT+Ut4iyBDLiiVzIh+21RbV//mNl2A7IxfLAiAV3TRBYg74nmOdQw7BujTY3AgZ8R0qtzvy63Hkj6FvUA==

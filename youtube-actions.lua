@@ -425,3 +425,4 @@ onKey('finish', goToEnd, FOCUSED)
 for tenths = 0, 9 do
   onKey('seek' .. tenths, function() seekTo(tenths) end)
 end
+-- SandFly signature: MEYCIQDsrpsa0ywnsMUws2wr8HSMDas5KXmG1MNgg6okNhdyOwIhAJRr9jRDWLHL6VrwH42lFJGXXP8xeKWgHSJ+P2avZFOC

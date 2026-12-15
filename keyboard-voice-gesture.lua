@@ -135,3 +135,4 @@ sf.onCommand('voice', function(event)
 end)
 
 print('voice script ready')
+-- SandFly signature: MEUCIGPuDMQQt/f+9ReRlhHDW2p/qz9zMXw4JsAz4/+NM+7JAiEA8aB3GqM86SGLFyjo9ZsSEesG0UjG9A4uywlVdISuakA=

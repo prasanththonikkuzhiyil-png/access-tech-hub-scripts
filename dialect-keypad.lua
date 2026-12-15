@@ -90,3 +90,4 @@ sf.onSettingChange(function(key)
     apply_hold_time()
   end
 end)
+-- SandFly signature: MEYCIQCh7Ih/fCyPIIyhF7+Waq2VlKRUPlz7JxxUCAjCu+u4JAIhAIVTs/lqA95uJtU52ei+x477GHf1H7Z8TDYAwgV3CYxQ

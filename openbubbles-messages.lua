@@ -520,3 +520,4 @@ sf.onActions(function(item)
     return { { title = tr('Open reply thread'), run = function() target:click() end } }
   end
 end)
+-- SandFly signature: MEQCIFGhzfrJmBWuHP+fY+ljmqNdYCW7ZZ8gXuMDQbtyPsRlAiAt60MNN3xzj08io/hUVdKt3OeMYZkMtadHvZwIxRCFDA==
