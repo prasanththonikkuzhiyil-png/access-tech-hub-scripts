@@ -1,0 +1,128 @@
+# Signs the scripts in this repository with the Access Tech Screen Reader script signing key, so
+# that the app shows them as signed and installs a newer version without asking.
+#
+# The key is in two secrets of this repository: SANDFLY_SCRIPT_KEY_PEM_BASE64, the private key's
+# PEM, and SANDFLY_SCRIPT_KEY_PASSWORD, its passphrase. Neither is printed, and the key file is
+# deleted at the end of the job whatever happened.
+#
+# The signing tool is not copied here. It is fetched from access-tech-hub at a fixed commit, so
+# that this repository and the app cannot disagree about what a signature covers. When the tool
+# changes, change SIGN_TOOL_COMMIT in the same release as the app.
+name: Sign scripts
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "*.lua"
+
+permissions:
+  contents: write
+
+# One signing at a time, so that two runs cannot commit over each other.
+concurrency:
+  group: sign-scripts
+  cancel-in-progress: false
+
+env:
+  SIGN_TOOL_REPOSITORY: prasanththonikkuzhiyil-png/access-tech-hub
+  # The commit of access-tech-hub that carries tools/sign_script.py, which must also know the key
+  # the app trusts. The step that fetches it checks that and says so if it does not.
+  SIGN_TOOL_COMMIT: e7e072f2350039ddf33844b80a14ebae611ea8a8
+  # The public half of the key in the secrets, so that a wrong secret stops the job here instead
+  # of publishing scripts the app will not trust.
+  EXPECTED_PUBLIC_KEY: "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEB8CJ9v9WlwDv9ZF558hgnd9+myM5uo8FmocDbsmHsqoCI2Q4c9MIOsgL7PgAmY2MZjOv1mB3ldcRMi/7zGbq5g=="
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get the signing tool
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/sign_script.py"
+          curl -fsSL -o "$tool" \
+            "https://raw.githubusercontent.com/$SIGN_TOOL_REPOSITORY/$SIGN_TOOL_COMMIT/tools/sign_script.py"
+          python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" "$tool"
+          # A tool that does not know the app's key cannot tell a signed script from an unsigned
+          # one, and every run would sign every script again and commit a new signature each time.
+          if ! grep -q "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEB8CJ9v9WlwDv9ZF558hgnd9" "$tool"; then
+            echo "::error::The signing tool at $SIGN_TOOL_COMMIT does not know the app's key. Set SIGN_TOOL_COMMIT to the commit on access-tech-hub main that adds it. Nothing was signed."
+            exit 1
+          fi
+
+      - name: Write the key
+        env:
+          SANDFLY_SCRIPT_KEY_PEM_BASE64: ${{ secrets.SANDFLY_SCRIPT_KEY_PEM_BASE64 }}
+          SANDFLY_SCRIPT_KEY_PASSWORD: ${{ secrets.SANDFLY_SCRIPT_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SANDFLY_SCRIPT_KEY_PEM_BASE64:-}" ]; then
+            echo "::error::The secret SANDFLY_SCRIPT_KEY_PEM_BASE64 is not set. Nothing was signed."
+            exit 1
+          fi
+          if [ -z "${SANDFLY_SCRIPT_KEY_PASSWORD:-}" ]; then
+            echo "::error::The secret SANDFLY_SCRIPT_KEY_PASSWORD is not set. Nothing was signed."
+            exit 1
+          fi
+          key="$RUNNER_TEMP/signing.pem"
+          (umask 077; printf '%s' "$SANDFLY_SCRIPT_KEY_PEM_BASE64" | base64 --decode > "$key")
+          public="$(openssl pkey -in "$key" -passin env:SANDFLY_SCRIPT_KEY_PASSWORD -pubout -outform DER | base64 --wrap=0)"
+          if [ "$public" != "$EXPECTED_PUBLIC_KEY" ]; then
+            echo "::error::The key in the secrets is not the key the app trusts. Nothing was signed."
+            exit 1
+          fi
+
+      - name: Sign the scripts
+        env:
+          SANDFLY_SCRIPT_KEY: ${{ runner.temp }}/signing.pem
+          SANDFLY_SCRIPT_KEY_PASSWORD: ${{ secrets.SANDFLY_SCRIPT_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tool="$RUNNER_TEMP/sign_script.py"
+          files=(*.lua)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "There are no scripts in the root of this repository. Nothing to sign."
+            exit 0
+          fi
+          # A signature is different every time it is made, even for the same file, so a script
+          # that is signed already is left alone rather than signed again.
+          unsigned=()
+          for f in "${files[@]}"; do
+            if python3 "$tool" --check "$f" > /dev/null 2>&1; then
+              echo "$f is signed already."
+            else
+              unsigned+=("$f")
+            fi
+          done
+          if [ ${#unsigned[@]} -gt 0 ]; then
+            python3 "$tool" "${unsigned[@]}"
+          fi
+          # Every script now carries a signature the app trusts, on its last line.
+          python3 "$tool" --check "${files[@]}"
+          for f in "${files[@]}"; do
+            if ! tail -n 1 "$f" | grep -q '^-- SandFly signature: '; then
+              echo "::error::The signature of $f is not the last line of the file. Nothing was committed."
+              exit 1
+            fi
+          done
+
+      - name: Commit the signed scripts
+        run: |
+          set -euo pipefail
+          git add -- '*.lua'
+          if git diff --cached --quiet; then
+            echo "Every script is signed already."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sign the scripts"
+          git push
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/signing.pem"
